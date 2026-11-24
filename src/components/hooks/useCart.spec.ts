@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useRestaurantContext } from '../../contexts/restaurant.context';
 import { getCartList } from '../../services/cartService';
-import { saveProductObservations } from '../../utils/productObservation';
+import { saveProductObservation } from '../../utils/productObservation';
 import { getStorageRestaurant } from '../../utils/restaurantUtils';
 import { getStorage, getToken, setStorage } from '../../utils/utils';
 import { useCart } from './useCart';
@@ -26,7 +26,7 @@ jest.mock('../../utils/restaurantUtils', () => ({
 }));
 
 jest.mock('../../utils/productObservation', () => ({
-  saveProductObservations: jest.fn(),
+  saveProductObservation: jest.fn(),
 }));
 
 const mockedUseRestaurantContext = useRestaurantContext as jest.Mock;
@@ -72,7 +72,7 @@ async function loadIpanemaWithOneItem() {
 describe('useCart — troca de unidade', () => {
   beforeEach(() => {
     jest.resetAllMocks();
-    (saveProductObservations as jest.Mock).mockResolvedValue(undefined);
+    (saveProductObservation as jest.Mock).mockResolvedValue(undefined);
     mockedGetToken.mockResolvedValue('token-123');
     mockedGetStorage.mockResolvedValue(null);
     mockedSetStorage.mockResolvedValue(undefined);
@@ -201,5 +201,44 @@ describe('useCart — troca de unidade', () => {
     });
 
     expect(result.current.cart.get('tomate')?.obs).toBe('bem maduro');
+  });
+});
+
+describe('useCart — observação do produto', () => {
+  const mockedSaveProductObservation = saveProductObservation as jest.Mock;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    mockedSaveProductObservation.mockResolvedValue(undefined);
+    mockedGetToken.mockResolvedValue('token-123');
+    mockedGetStorage.mockResolvedValue(null);
+    mockedSetStorage.mockResolvedValue(undefined);
+    mockedGetStorageRestaurant.mockResolvedValue(ipanema);
+  });
+
+  async function save(hook: ReturnType<typeof renderOn>, obs: string) {
+    await act(async () => {
+      await hook.result.current.saveCart(item('tomate', obs), true);
+    });
+  }
+
+  it('grava a observação reescrita, não a anterior', async () => {
+    const hook = renderOn(ipanema);
+
+    await save(hook, 'bem maduro');
+    await save(hook, 'verde');
+
+    expect(mockedSaveProductObservation).toHaveBeenLastCalledWith('tomate', 'verde');
+    expect(hook.result.current.productObservations.get('tomate')).toBe('verde');
+  });
+
+  it('grava a observação apagada, para não voltar no próximo pedido', async () => {
+    const hook = renderOn(ipanema);
+
+    await save(hook, 'bem maduro');
+    await save(hook, '');
+
+    expect(mockedSaveProductObservation).toHaveBeenLastCalledWith('tomate', '');
+    expect(hook.result.current.productObservations.get('tomate')).toBe('');
   });
 });
