@@ -18,6 +18,8 @@ import PageContainer from '../src/components/box/PageContainer';
 import { getStorageRestaurant } from '@/src/utils/restaurantUtils';
 import { useCart } from '@/src/components/hooks/useCart';
 import { getCartProducts } from '@/src/services/cartService';
+import { updateFavorite } from '@/src/services/favoritosService';
+import { useFavoritesContext } from '@/src/contexts/favoritos.context';
 
 export type Product = {
   name: string;
@@ -55,6 +57,7 @@ type ProductBoxProps = Product & {
   cart: Map<string, TCart>;
   cartInside: Map<string, TCart>;
   setConfirmDeleteItem: (cart: TCart) => void;
+  onObsBlur: (productId: string, obs: string) => void;
 };
 
 const ProductBox = React.memo((produto: ProductBoxProps) => {
@@ -259,6 +262,7 @@ const ProductBox = React.memo((produto: ProductBoxProps) => {
                       fontSize={10}
                       maxLength={999}
                       onChangeText={handleObsChange}
+                      onBlur={() => produto.onObsBlur(produto.id, obsC ?? '')}
                       value={obsC}
                     />
                   </XStack>
@@ -358,6 +362,7 @@ const ProductBox = React.memo((produto: ProductBoxProps) => {
                   fontSize={10}
                   maxLength={999}
                   onChangeText={handleObsChange}
+                  onBlur={() => produto.onObsBlur(produto.id, obsC ?? '')}
                   value={obsC}
                 />
               </XStack>
@@ -389,6 +394,30 @@ export default React.memo(function Cart() {
   const router = useRouter();
   const { cart, setCart, cartToExclude, setCartToExclude, loadCart, saveCart, saveCartArray } =
     useCart();
+  const { favorites, setFavorites } = useFavoritesContext();
+
+  // A tela de produtos sugere a observação do favorito; sem isso, a editada aqui seria
+  // substituída pela antiga no próximo pedido.
+  const syncFavoriteObservation = useCallback(
+    async (productId: string, obs: string) => {
+      const favorite = favorites.find((item) => item.id === productId);
+      if (!favorite || favorite.obs === obs) return;
+
+      try {
+        const token = await getToken();
+        const restaurant = await getStorageRestaurant();
+        if (!token || !restaurant) return;
+
+        const didUpdate = await updateFavorite(token, productId, restaurant.id, obs);
+        if (didUpdate) {
+          setFavorites(favorites.map((item) => (item.id === productId ? { ...item, obs } : item)));
+        }
+      } catch (error) {
+        console.error('Erro ao atualizar a observação do favorito:', error);
+      }
+    },
+    [favorites, setFavorites],
+  );
 
   useEffect(() => {
     const fetchRestaurant = async () => {
@@ -549,9 +578,10 @@ export default React.memo(function Cart() {
         cart={cart}
         cartInside={cartInside}
         setConfirmDeleteItem={handleTrashItemState}
+        onObsBlur={syncFavoriteObservation}
       />
     ),
-    [saveCart, cart, cartInside],
+    [saveCart, cart, cartInside, syncFavoriteObservation],
   );
 
   const MemoizedProductBox = React.memo(ProductBox);

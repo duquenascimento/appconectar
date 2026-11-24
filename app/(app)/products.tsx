@@ -43,7 +43,7 @@ import CustomFlatList from '../../src/utils/FlatList_VirtualizeList/FlatList_Pro
 import CustomVirtualizedList from '../../src/utils/FlatList_VirtualizeList/VirtualizeList_Products';
 import {
   loadProductObservations,
-  saveProductObservations,
+  saveProductObservation,
 } from '../../src/utils/productObservation';
 import { getStorageRestaurant, setStorageRestaurant } from '../../src/utils/restaurantUtils';
 import { normalizeText } from '../../src/utils/stringUtils';
@@ -72,8 +72,7 @@ type ProductBoxProps = Product & {
   addObservation: (productId: string, observation: string) => Promise<void | null | undefined>;
   onObsChange: (text: string) => void;
   productObservations: Map<string, string>;
-  setProductObservations: React.Dispatch<React.SetStateAction<Map<string, string>>>;
-  saveProductObservations?: (map: Map<string, string>) => Promise<void>;
+  saveProductObservation?: (productId: string, obs: string) => Promise<void>;
   loadCart: () => Promise<Map<string, TCart>>;
 };
 
@@ -99,8 +98,7 @@ const ProductBox = React.memo(
     addObservation,
     onObsChange,
     productObservations,
-    setProductObservations,
-    saveProductObservations,
+    saveProductObservation,
   }: ProductBoxProps) => {
     const [quant, setQuant] = useState<number>(firstUnit || 1);
     const [valueQuant, setValueQuant] = useState(0);
@@ -123,9 +121,9 @@ const ProductBox = React.memo(
     useEffect(() => {
       const latestObs = productObservations.get(id);
 
-      if (latestObs) {
-        setObs(latestObs);
-        onObsChange(latestObs);
+      // `has`, não o valor: uma observação apagada é vazia e não pode cair no favorito/carrinho.
+      if (productObservations.has(id)) {
+        setObs(latestObs ?? '');
       } else {
         const cartProduct = cart.get(id);
         const favoriteProduct = favorites.find((f) => f.id === id);
@@ -159,7 +157,9 @@ const ProductBox = React.memo(
         onObsChange(currentCartItem.obs || '');
       } else {
         setValueQuant(0);
-        const storedObs = productObservations.get(id) || '';
+        const storedObs = productObservations.has(id)
+          ? productObservations.get(id) ?? ''
+          : favorites.find((favorite) => favorite.id === id)?.obs ?? '';
         setObs(storedObs);
         onObsChange(storedObs);
       }
@@ -195,14 +195,7 @@ const ProductBox = React.memo(
       setObs(text);
       onObsChange(text);
 
-      setProductObservations((prev) => {
-        const updated = new Map(prev);
-        updated.set(id, text);
-        if (saveProductObservations) {
-          saveProductObservations(updated);
-        }
-        return updated;
-      });
+      saveProductObservation?.(id, text);
     };
 
     const handleValueQuantChange = async (delta: number) => {
@@ -223,21 +216,27 @@ const ProductBox = React.memo(
       }, 500);
     };
     const handleBlur = useCallback(async () => {
-      if (obsRef.current !== obs) {
-        try {
+      // `obsRef` começa vazio, então apagar uma observação que veio do favorito não seria
+      // detectado como mudança sem comparar com o próprio favorito.
+      const favoriteObs = favorites.find((favorite) => favorite.id === id)?.obs ?? '';
+      const favoriteChanged = isFavorite && favoriteObs !== obs;
+      if (obsRef.current === obs && !favoriteChanged) return;
+
+      try {
+        if (obsRef.current !== obs) {
           const updatedItem = { productId: id, amount: valueQuant, obs, addOrder: 0 };
           const updatedMap = new Map([[id, updatedItem]]);
           const emptyMap = new Map();
 
           await saveCart(updatedItem, true);
           await saveCartArray(updatedMap, emptyMap);
-          await addObservation(id, obs);
-          obsRef.current = obs;
-        } catch (error) {
-          console.error('Failed to save observation:', error);
         }
+        await addObservation(id, obs);
+        obsRef.current = obs;
+      } catch (error) {
+        console.error('Failed to save observation:', error);
       }
-    }, [addObservation, id, obs]);
+    }, [addObservation, favorites, id, isFavorite, obs, saveCart, saveCartArray, valueQuant]);
 
     return (
       <Stack
@@ -725,11 +724,14 @@ export default function Products() {
         const didUpdate = await updateFavorite(token, productId, restaurant?.id, observation);
 
         if (!didUpdate) return null;
+        setFavorites(
+          favorites.map((fav) => (fav.id === productId ? { ...fav, obs: observation } : fav)),
+        );
       } catch (error) {
         console.error('Erro ao adicionar aos favoritos:', error);
       }
     },
-    [favorites, productsList],
+    [favorites, productsList, setFavorites],
   );
 
   const removeFromFavorites = useCallback(
@@ -927,17 +929,14 @@ export default function Products() {
         cartToExclude={cartToExclude}
         cart={cart}
         obs={productObservations.get(item.id) || ''}
-        onObsChange={(newObs: any) => {
-          setProductObservations((prev) => {
-            const newMap = new Map(prev);
-            newMap.set(item.id, newObs);
-            return newMap;
-          });
+        onObsChange={(newObs: string) => {
+          setProductObservations((prev) =>
+            prev.get(item.id) === newObs ? prev : new Map(prev).set(item.id, newObs),
+          );
         }}
         addObservation={addObservation}
         productObservations={productObservations}
-        setProductObservations={setProductObservations}
-        saveProductObservations={saveProductObservations}
+        saveProductObservation={saveProductObservation}
         loadCart={loadCart}
       />
     ),
