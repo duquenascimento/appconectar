@@ -14,6 +14,7 @@ export function BenefitCard(props: {
     <XStack
       testID="cadastro-cartao-beneficio"
       flex={1}
+      flexBasis={0}
       flexDirection={iconOnLeft ? 'row' : 'column'}
       alignItems={iconOnLeft ? 'center' : 'flex-start'}
       gap="$3"
