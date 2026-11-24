@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { useRestaurantContext } from '../../contexts/restaurant.context';
-import { saveProductObservations } from '../../utils/productObservation';
+import { saveProductObservation } from '../../utils/productObservation';
 import { getStorageRestaurant } from '../../utils/restaurantUtils';
 import { getStorage, getToken, setStorage } from '../../utils/utils';
 import { getCartList } from '@/src/services/cartService';
@@ -133,22 +133,17 @@ export function useCart() {
             });
           }
 
-          if (cart.obs) {
-            setProductObservations((prev) => {
-              const updated = new Map(prev);
-              const latestObs = prev.get(cart.productId) ?? cart.obs;
-              updated.set(cart.productId, latestObs);
-              saveProductObservations(updated).catch((err) =>
-                console.error('Erro ao salvar observações no AsyncStorage:', err),
-              );
-              return updated;
-            });
-          }
-
           return newCart;
         });
       };
       await attCart();
+
+      // Vazio também é gravado: apagar a observação precisa valer para os próximos pedidos.
+      const obs = cart.obs ?? '';
+      setProductObservations((prev) =>
+        prev.get(cart.productId) === obs ? prev : new Map(prev).set(cart.productId, obs),
+      );
+      await saveProductObservation(cart.productId, obs);
 
       if (cart.amount > 0) {
         await setStorage(
