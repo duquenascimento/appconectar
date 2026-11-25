@@ -1,6 +1,13 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 
 buildscript {
+  ext {
+    // Google Play exige targetSdk >= 36. Definido aqui porque o plugin expo-root-project
+    // só aplica os defaults do Expo SDK 53 (35) quando estas propriedades não existem.
+    buildToolsVersion = "36.0.0"
+    compileSdkVersion = 36
+    targetSdkVersion = 36
+  }
   repositories {
     google()
     mavenCentral()
