@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Input, Text, View, XStack } from 'tamagui';
 import PageContainer from '../../src/components/box/PageContainer';
+import { useBottomMenuInset } from '../../src/components/hooks/useBottomMenuInset';
 import DialogComercialInstance from '../../src/components/dialogComercialInstance';
 import { DropDownPickerRestaurant } from '../../src/components/input/DropDownPickerRestaurant';
 import { HeaderText } from '../../src/components/text/HeaderText';
@@ -31,6 +32,7 @@ export default function OrdersScreen() {
   const [isDownloading, setIsDownloading] = useState(false);
   const { restaurants, selectedRestaurant, saveRestaurant } = useRestaurantContext();
   const [showBlockedModal, setShowBlockedModal] = useState(false);
+  const bottomMenuInset = useBottomMenuInset();
   const [showAlertVisible, setShowAlertVisible] = useState(false);
   const [customAlertTitle, setCustomAlertTitle] = useState('');
   const [customAlertMessage, setCustomAlertMessage] = useState('');
@@ -207,7 +209,7 @@ export default function OrdersScreen() {
   }
 
   return (
-    <PageContainer backgroundColor="white">
+    <PageContainer backgroundColor="white" hasBottomMenu>
       <CustomAlert
         visible={showAlertVisible}
         title={customAlertTitle}
@@ -298,7 +300,8 @@ export default function OrdersScreen() {
         alignItems="center"
         flexDirection="row"
         gap={10}
-        height={50}
+        height={50 + bottomMenuInset}
+        paddingBottom={bottomMenuInset}
         borderTopWidth={0.4}
         borderTopColor="lightgray"
         backgroundColor="white"
