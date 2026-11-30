@@ -11,7 +11,7 @@ interface BaseDialogProps {
 export function BaseDialog({ open, title, description, children }: BaseDialogProps) {
   return (
     <Dialog modal open={open}>
-      <Adapt /* when="sm" */ platform="touch">
+      <Adapt platform="native">
         <Sheet animation="medium" modal snapPoints={[100]} snapPointsMode="percent" dismissOnSnapToBottom={false} disableDrag zIndex={200000}>
           <Sheet.Frame flex={1} padding="$6" justifyContent="center" alignItems="center">
             <Adapt.Contents />
