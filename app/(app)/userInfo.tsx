@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform } from 'react-native';
 import { Button, Switch, Text, View, XStack, YStack } from 'tamagui';
 import PageContainer from '../../src/components/box/PageContainer';
+import { useBottomMenuInset } from '../../src/components/hooks/useBottomMenuInset';
 import CustomAlert from '../../src/components/modais/CustomAlert';
 import { TwoButtonCustomAlert } from '../../src/components/modais/TwoButtonCustomAlert';
 import { useAuthContext } from '../../src/contexts/auth.context';
@@ -31,6 +32,7 @@ export default function UserInfo() {
   const [showModal, setShowModal] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [deleted, setDeleted] = useState<boolean>(false);
+  const bottomMenuInset = useBottomMenuInset();
   const [notificationSettings, setNotificationSettings] = useState<UserNotificationSettings | null>(
     null,
   );
@@ -163,7 +165,7 @@ export default function UserInfo() {
   }
 
   return (
-    <PageContainer backgroundColor="white">
+    <PageContainer backgroundColor="white" hasBottomMenu>
       <CustomAlert
         visible={deleted}
         title="Obrigado por usar nosso app!"
@@ -285,7 +287,8 @@ export default function UserInfo() {
         alignItems="center"
         flexDirection="row"
         gap={10}
-        height={50}
+        height={50 + bottomMenuInset}
+        paddingBottom={bottomMenuInset}
         borderTopWidth={0.4}
         borderTopColor="lightgray"
         backgroundColor="white"
