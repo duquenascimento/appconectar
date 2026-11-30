@@ -34,6 +34,7 @@ import { SearchProducts } from '../../src/components/input/SearchProducts';
 import { ProductsCategoriesList } from '../../src/components/list/ProductsCategoriesList';
 import { HeaderText } from '../../src/components/text/HeaderText';
 import { UpdateAppModal } from '../../src/components/UpdateAppModal';
+import { useBottomMenuInset } from '../../src/components/hooks/useBottomMenuInset';
 import { useCart } from '../../src/components/hooks/useCart';
 import { useProductContext } from '../../src/contexts/produtos.context';
 import { useRestaurantContext } from '../../src/contexts/restaurant.context';
@@ -452,6 +453,7 @@ let classItems: { name: string }[] = [];
 
 export default function Products() {
   const [currentClass, setCurrentClass] = useState('Favoritos');
+  const bottomMenuInset = useBottomMenuInset();
   const [productsList, setProductsList] = useState<Product[] | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [displayedProducts, setDisplayedProducts] = useState<Product[]>([]);
@@ -966,7 +968,7 @@ export default function Products() {
   }
 
   return (
-    <PageContainer backgroundColor="white">
+    <PageContainer backgroundColor="white" hasBottomMenu>
       <DialogBlockInstance
         openModal={showRegistrationReleasedNewApp}
         setOpenModal={setShowRegistrationReleasedNewApp}
@@ -1123,7 +1125,8 @@ export default function Products() {
           alignItems="center"
           flexDirection="row"
           gap={10}
-          height={50}
+          height={50 + bottomMenuInset}
+          paddingBottom={bottomMenuInset}
           borderTopWidth={0.4}
           borderTopColor="lightgray"
           backgroundColor="white"
