@@ -65,9 +65,7 @@ function SupplierBox({
         flex={1}
       >
         <View padding={5}>
-          <ImageWithFallback
-            uri={`https://cdn.conectarhortifruti.com.br/files/images/supplier/${supplier.supplier.externalId}.jpg`}
-          />
+          <ImageWithFallback uri={supplier.supplier.logoUrl} />
         </View>
         <View marginLeft={10} maxWidth="75%" justifyContent="center">
           <View flexDirection="row" alignItems="center" gap={8}>
