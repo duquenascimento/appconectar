@@ -86,6 +86,7 @@ export interface ConectarPlusSupplier {
   star: string;
   sameDayOrders: SameDayOrder[];
   openingTime: string | undefined;
+  logoUrl?: string;
 }
 
 export interface SupplierData {
