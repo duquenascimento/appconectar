@@ -117,7 +117,7 @@ export default function OrderDetailsScreen() {
     }
   };
 
-  if (loading || !cancelationRule) {
+  if (loading) {
     return (
       <View flex={1} justifyContent="center" alignItems="center">
         <ActivityIndicator size="large" color="#04BF7B" />
@@ -293,7 +293,7 @@ export default function OrderDetailsScreen() {
               subtitle={`Por ${supplierName}`}
             />
           </TouchableOpacity>
-          {cancelationRule.criteria !== 'EXPIRED' && order.status_id !== 6 && (
+          {cancelationRule && cancelationRule.criteria !== 'EXPIRED' && order.status_id !== 6 && (
             <TimerButton
               deadline={cancelationRule.remainingSeconds}
               onCancel={() => setModalCancelOrderVisibility(true)}
