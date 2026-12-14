@@ -5,29 +5,47 @@ import { CancelationOrderErrorKind, CancelOrderResult } from '../types/cancelOrd
 import { getToken } from '../utils/utils';
 import { OrderData, OrderHistory } from '../types/IOrder';
 import { Supplier } from '../types/types';
+import { OrderDetailV2Response, OrderListV2Response } from '../types/orderV2Types';
+import { mapV2OrderDetail, mapV2OrderList } from '../utils/orderV2Mapper';
+import { describeHttpFailure, withLegacyRouteFallback } from './orderRouteFallback';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
 const apiClient = axios.create({ baseURL: API_URL, timeout: 30000 });
 
+// A rota nova responde 422 quando o limite passa de 100.
+const MAX_ORDERS_PAGE_SIZE = 100;
+
 export const getOrders = async (
   page = 1,
-  limit = 200,
+  limit = 100,
   restaurantId: string,
 ): Promise<OrderHistory[]> => {
   try {
-    const response = await axios.get(`${API_URL}/orders/filter`, {
-      headers: { Authorization: `Bearer ${await getToken()}` },
-      params: {
-        restaurantId,
-        page,
-        limit,
-      },
-    });
+    const headers = { Authorization: `Bearer ${await getToken()}` };
 
-    return response.data.orders;
+    return await withLegacyRouteFallback(
+      async () => {
+        const response = await axios.get<OrderListV2Response>(`${API_URL}/v2/orders`, {
+          headers,
+          params: { restaurantId, page, limit: Math.min(limit, MAX_ORDERS_PAGE_SIZE) },
+        });
+        return mapV2OrderList(response.data.orders);
+      },
+      async () => {
+        const response = await axios.get(`${API_URL}/orders/filter`, {
+          headers,
+          params: {
+            restaurantId,
+            page,
+            limit,
+          },
+        });
+        return response.data.orders;
+      },
+    );
   } catch (error) {
-    console.error('Erro ao buscar pedidos:', error);
+    console.error('Erro ao buscar pedidos:', describeHttpFailure(error));
     throw error;
   }
 };
@@ -38,15 +56,25 @@ export const getOrder = async (orderId: string) => {
       throw new Error('Pedido selecionado não encontrado.');
     }
 
-    const response = await axios.get<{ status: number; data: OrderData }>(
-      `${API_URL}/orders/${orderId}`,
-      {
-        headers: { Authorization: `Bearer ${await getToken()}` },
+    const headers = { Authorization: `Bearer ${await getToken()}` };
+
+    return await withLegacyRouteFallback(
+      async () => {
+        const response = await axios.get<OrderDetailV2Response>(`${API_URL}/v2/orders/${orderId}`, {
+          headers,
+        });
+        return mapV2OrderDetail(response.data);
+      },
+      async () => {
+        const response = await axios.get<{ status: number; data: OrderData }>(
+          `${API_URL}/orders/${orderId}`,
+          { headers },
+        );
+        return response.data;
       },
     );
-    return response.data;
   } catch (error) {
-    console.error('Erro ao buscar pedido:', error);
+    console.error('Erro ao buscar pedido:', describeHttpFailure(error));
     throw error;
   }
 };
