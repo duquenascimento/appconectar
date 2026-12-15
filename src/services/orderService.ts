@@ -1,4 +1,4 @@
-import axios, { HttpStatusCode } from 'axios';
+import axios, { AxiosError, HttpStatusCode, InternalAxiosRequestConfig } from 'axios';
 import type { ConectarPlusSupplier } from '@/app/quotationDetailsScreen';
 import { CombinationMissingProducts } from '../types/combinationTypes';
 import { CancelationOrderErrorKind, CancelOrderResult } from '../types/cancelOrderTypes';
@@ -7,7 +7,7 @@ import { OrderData, OrderHistory } from '../types/IOrder';
 import { Supplier } from '../types/types';
 import { OrderDetailV2Response, OrderListV2Response } from '../types/orderV2Types';
 import { mapV2OrderDetail, mapV2OrderList } from '../utils/orderV2Mapper';
-import { describeHttpFailure, withLegacyRouteFallback } from './orderRouteFallback';
+import { describeHttpFailure, getHttpStatus, withLegacyRouteFallback } from './orderRouteFallback';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
@@ -162,6 +162,87 @@ export const confirmOrder = async (
   } catch (error) {
     console.error('Erro ao confirmar pedido:', error);
     throw error;
+  }
+};
+
+// A v1 espera o serviço de pedidos por até 60 s. O app espera mais: se desistisse antes, o cliente
+// repetiria um pedido que a v1 ainda está criando.
+export const CREATE_ORDER_V2_TIMEOUT_MS = 70000;
+
+// Mesma mensagem que a v1 devolve quando o serviço de pedidos está indisponível.
+export const CREATE_ORDER_UNAVAILABLE_MESSAGE =
+  'Não foi possível finalizar o pedido agora. Tente novamente em instantes.';
+
+// Status em que a v1 devolve um texto em português próprio para o cliente.
+const CREATE_ORDER_V2_MESSAGE_STATUSES = [400, 401, 403, 404, 409, 422];
+
+export interface CreateOrderV2RequestBody {
+  supplier: Supplier;
+  restaurant: { id: string };
+  appVersion: string;
+  creditCardId?: string;
+  deliveryDate?: string | undefined | null;
+}
+
+const pickText = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.length > 0 ? value : undefined;
+
+// Erro só com o status e o texto do corpo: o erro cru do axios carrega o cabeçalho Authorization
+// e o corpo do pedido (config), e o `extractErrorMessage` lê `response.data.msg ?? message`.
+const buildMessageError = (error: unknown): AxiosError => {
+  const data = axios.isAxiosError(error) ? error.response?.data : undefined;
+  const record = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+  const status = getHttpStatus(error) as number;
+
+  return new AxiosError(
+    `Request failed with status code ${status}`,
+    AxiosError.ERR_BAD_REQUEST,
+    undefined,
+    undefined,
+    {
+      status,
+      statusText: '',
+      headers: {},
+      config: {} as InternalAxiosRequestConfig,
+      data: { msg: pickText(record.msg), message: pickText(record.message) },
+    },
+  );
+};
+
+// Criação do pedido simples pela rota `POST /v2/orders` da v1. Nunca repete a chamada: o pedido
+// tem efeito financeiro e a v2 não tem chave de idempotência, então só o cliente pode tentar de novo.
+export const createOrderV2 = async (
+  body: CreateOrderV2RequestBody,
+): Promise<{ status: number; data: ConfirmOrderResponse }> => {
+  // Lista fechada, montada campo a campo: a v1 lê o resto do banco dela.
+  const requestBody: CreateOrderV2RequestBody = {
+    supplier: body.supplier,
+    restaurant: { id: body.restaurant.id },
+    appVersion: body.appVersion,
+    deliveryDate: body.deliveryDate,
+    ...(body.creditCardId ? { creditCardId: body.creditCardId } : {}),
+  };
+  const token = await getToken();
+
+  try {
+    const response = await axios.post<{ status: number; data: ConfirmOrderResponse }>(
+      `${API_URL}/v2/orders`,
+      requestBody,
+      {
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        timeout: CREATE_ORDER_V2_TIMEOUT_MS,
+      },
+    );
+    return response.data;
+  } catch (error) {
+    console.error('Erro ao criar pedido pela rota nova:', describeHttpFailure(error));
+
+    const status = getHttpStatus(error);
+    if (status !== undefined && CREATE_ORDER_V2_MESSAGE_STATUSES.includes(status)) {
+      throw buildMessageError(error);
+    }
+    // Sem resposta (tempo limite, rede) ou 5xx: para o cliente é falha, nunca dúvida.
+    throw new Error(CREATE_ORDER_UNAVAILABLE_MESSAGE);
   }
 };
 

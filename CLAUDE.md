@@ -48,7 +48,8 @@ State is **plain React Context** — no Redux, no Zustand, no React Query.
 6. **There is no central API config.** Every service re-declares
    `const API_URL = process.env.EXPO_PUBLIC_API_URL;`. Env lives in `.env`
    (`EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_API_DBCONECTAR_URL`, `EXPO_PUBLIC_VERSION`, Keycloak + chat
-   vars); dev/prod are swapped by commenting lines.
+   vars); dev/prod are swapped by commenting lines. `EXPO_PUBLIC_CREATE_ORDER_V2` is a feature flag,
+   off unless it is exactly `true` (see Domain notes).
 
 ## Critical rules
 
@@ -142,6 +143,15 @@ enforces it and returns **422** with a Portuguese `msg` if a date is out of wind
 paths must surface `extractErrorMessage(error)`. `deliveryDate.context.isRetroactiveDate` is the
 derived flag; `RetroactiveQuotationWarningBanner` and `app/confirm.tsx` use it to block order
 submission.
+
+**Single-supplier order creation.** `app/confirm.tsx` calls `submitOrder` (`src/utils/submitOrder.ts`),
+which picks the route from the `EXPO_PUBLIC_CREATE_ORDER_V2` flag (`src/config/createOrderConfig.ts`;
+only the exact string `'true'` turns it on, **off by default**). Off: `confirmOrder` → `POST /confirm`.
+On: `createOrderV2` → `POST /v2/orders` (own 70 s timeout, **never auto-retried**: the order has a
+financial effect and v2 has no idempotency key), then `deleteServerCart` clears the v1 cart, since the
+new route does not. No response or 5xx surfaces `CREATE_ORDER_UNAVAILABLE_MESSAGE`; 400/401/403/404/409/422
+surface the v1 text. Premium, Conéctar+ and scheduled orders still use the v1 routes. Never set the flag
+to `true` in a versioned `.env`. Details in `docs/API-V2.md`.
 
 **Chat** — `socket.io-client` + Keycloak, `chat.context.tsx`, `chatSocketService.ts`,
 `src/components/chat/`.
