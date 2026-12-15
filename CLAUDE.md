@@ -150,8 +150,11 @@ only the exact string `'true'` turns it on, **off by default**). Off: `confirmOr
 On: `createOrderV2` → `POST /v2/orders` (own 70 s timeout, **never auto-retried**: the order has a
 financial effect and v2 has no idempotency key), then `deleteServerCart` clears the v1 cart, since the
 new route does not. No response or 5xx surfaces `CREATE_ORDER_UNAVAILABLE_MESSAGE`; 400/401/403/404/409/422
-surface the v1 text. Premium, Conéctar+ and scheduled orders still use the v1 routes. Never set the flag
-to `true` in a versioned `.env`. Details in `docs/API-V2.md`.
+surface the v1 text. The same flag also covers Conéctar+: `quotationDetailsScreen.tsx` calls
+`submitConectarPlusOrder`, which on creates the whole group in one `POST /v2/orders/conectar-plus` and
+clears the v1 cart once afterwards. With the flag on, the single-supplier order always sends the date the
+customer chose (`resolveOrderDeliveryDate`), ignoring `allowEmergencyOrder`. Premium and scheduled orders
+still use the v1 routes. Never set the flag to `true` in a versioned `.env`. Details in `docs/API-V2.md`.
 
 **Chat** — `socket.io-client` + Keycloak, `chat.context.tsx`, `chatSocketService.ts`,
 `src/components/chat/`.

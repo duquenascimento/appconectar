@@ -25,6 +25,7 @@ import { extractDefaultCreditCart } from '../src/utils/creditCardUtils';
 import { getBrazilDateTime } from '../src/utils/dateUtils';
 import { extractErrorMessage } from '../src/utils/errorUtils';
 import { processOrderResponse } from '../src/utils/processOrderResponse';
+import { resolveOrderDeliveryDate } from '../src/utils/resolveOrderDeliveryDate';
 import { submitOrder } from '../src/utils/submitOrder';
 import {
   checkSupplierAvailabilityMessage,
@@ -313,9 +314,11 @@ export default function Confirm() {
           restaurant: restaurantForValidation,
           appVersion: process.env.EXPO_PUBLIC_VERSION,
           creditCardId: selectedCreditCard?.id,
-          deliveryDate: restaurantForValidation.allowEmergencyOrder
-            ? getBrazilDateTime().toISODate()
-            : deliveryDate,
+          deliveryDate: resolveOrderDeliveryDate({
+            allowEmergencyOrder: restaurantForValidation.allowEmergencyOrder,
+            chosenDate: deliveryDate,
+            todayIsoDate: getBrazilDateTime().toISODate(),
+          }),
         };
 
         const erros = [];
