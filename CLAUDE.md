@@ -48,7 +48,8 @@ State is **plain React Context** — no Redux, no Zustand, no React Query.
 6. **There is no central API config.** Every service re-declares
    `const API_URL = process.env.EXPO_PUBLIC_API_URL;`. Env lives in `.env`
    (`EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_API_DBCONECTAR_URL`, `EXPO_PUBLIC_VERSION`, Keycloak + chat
-   vars); dev/prod are swapped by commenting lines.
+   vars); dev/prod are swapped by commenting lines. `.env` is not versioned — create it from
+   `.env.example`.
 
 ## Critical rules
 
