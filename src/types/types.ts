@@ -44,7 +44,6 @@ export interface Supplier {
   orderId?: string | null;
   sameDayOrders: SameDayOrder[];
   openingTime: string | undefined;
-  logoUrl?: string;
 }
 
 export interface SupplierData {
