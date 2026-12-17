@@ -573,10 +573,7 @@ export default function Confirm() {
           </View>
           <View flexDirection="row" marginLeft={10} alignSelf="center">
             <View justifyContent="center">
-              <ImageWithFallback
-                // eslint-disable-next-line max-len
-                uri={`https://cdn.conectarhortifruti.com.br/files/images/supplier/${supplier?.supplier?.externalId}.jpg`}
-              />
+              <ImageWithFallback uri={supplier?.supplier?.logoUrl} />
             </View>
             <View marginLeft={10} justifyContent="center">
               <Text fontSize={16}>{supplier?.supplier?.name}</Text>

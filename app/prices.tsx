@@ -207,6 +207,7 @@ export default function Prices() {
 
         if (
           tab === PricesTabs.CONECTAR_PLUS &&
+          selectedRestaurant?.premium &&
           selectedRestaurant?.conectarPlusAuthorization === false &&
           alreadyAccessed
         ) {

@@ -3,7 +3,7 @@ import { Image, View } from 'tamagui';
 import Icons from '@expo/vector-icons/Ionicons';
 
 interface ImageWithFallbackProps {
-  uri: string;
+  uri: string | undefined;
   size?: number;
   borderRadius?: number;
   fallbackIconSize?: number;
@@ -21,7 +21,7 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
 }) => {
   const [error, setError] = useState(false);
 
-  if (error) {
+  if (error || !uri) {
     return (
       <View
         width={size}
