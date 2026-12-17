@@ -6,7 +6,6 @@ import { getBrazilLocaleString } from '@/src/utils/dateUtils';
 import BadgeText from '@/src/components/text/BadgeText';
 import { ordersScreenStyles as styles } from '@/src/styles/styles';
 import { OrderHistory } from '@/src/types/IOrder';
-import { isPixPaymentMethod } from '@/src/utils/paymentUtils';
 
 interface OrderListItemProps {
   item: OrderHistory;
@@ -23,20 +22,10 @@ export default function OrderListItem({
   onPress,
 }: OrderListItemProps) {
   const isCanceled = item.status_id === 6;
-  const isPix = isCanceled ? false : isPixPaymentMethod(item.paymentWay);
 
   function BadgeComponent() {
     if (isCanceled) {
       return <BadgeText text="Pedido Cancelado" color="#ff2233" />;
-    }
-
-    if (isPix && 'status_id' in item) {
-      if (item.status_id === 8) {
-        return <BadgeText text="Pagamento Pendente" color="#183fc0ff" />;
-      }
-      if (item.status_id === 12) {
-        return <BadgeText text="Pagamento Confirmado" color="#04BF7B" />;
-      }
     }
 
     return undefined;

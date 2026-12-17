@@ -25,6 +25,8 @@ import { extractDefaultCreditCart } from '../src/utils/creditCardUtils';
 import { getBrazilDateTime } from '../src/utils/dateUtils';
 import { extractErrorMessage } from '../src/utils/errorUtils';
 import { processOrderResponse } from '../src/utils/processOrderResponse';
+import { resolveOrderDeliveryDate } from '../src/utils/resolveOrderDeliveryDate';
+import { submitOrder } from '../src/utils/submitOrder';
 import {
   checkSupplierAvailabilityMessage,
   SupplierAvailabilityOnConfirm,
@@ -35,7 +37,7 @@ import MissingItemsDialog from '../src/components/modais/MissingItemsDialog';
 import SundayOrderAlert from '../src/components/modais/SundayOrderAlert';
 import { useDeliveryDate } from '../src/contexts/deliveryDate.context';
 import { useRestaurantContext } from '../src/contexts/restaurant.context';
-import { confirmOrder, ConfirmOrderRequestBody } from '../src/services/orderService';
+import { ConfirmOrderRequestBody } from '../src/services/orderService';
 import { scheduleNotification } from '../src/utils/agendamentoUtils';
 import { useInactivityRedirect } from '../src/utils/inativityTimer';
 import { getPaymentDate, getPaymentDescription } from '../src/utils/paymentUtils';
@@ -312,9 +314,11 @@ export default function Confirm() {
           restaurant: restaurantForValidation,
           appVersion: process.env.EXPO_PUBLIC_VERSION,
           creditCardId: selectedCreditCard?.id,
-          deliveryDate: restaurantForValidation.allowEmergencyOrder
-            ? getBrazilDateTime().toISODate()
-            : deliveryDate,
+          deliveryDate: resolveOrderDeliveryDate({
+            allowEmergencyOrder: restaurantForValidation.allowEmergencyOrder,
+            chosenDate: deliveryDate,
+            todayIsoDate: getBrazilDateTime().toISODate(),
+          }),
         };
 
         const erros = [];
@@ -346,7 +350,7 @@ export default function Confirm() {
           }
         }
 
-        const result = await confirmOrder(body);
+        const result = await submitOrder(body);
 
         resetDeliveryDate();
         setConfirmedWarnings({ missingItems: false, scheduleItems: false, sundayWarning: false });

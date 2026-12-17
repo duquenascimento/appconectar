@@ -1,33 +1,51 @@
-import axios, { HttpStatusCode } from 'axios';
+import axios, { AxiosError, HttpStatusCode, InternalAxiosRequestConfig } from 'axios';
 import type { ConectarPlusSupplier } from '@/app/quotationDetailsScreen';
 import { CombinationMissingProducts } from '../types/combinationTypes';
 import { CancelationOrderErrorKind, CancelOrderResult } from '../types/cancelOrderTypes';
 import { getToken } from '../utils/utils';
 import { OrderData, OrderHistory } from '../types/IOrder';
 import { Supplier } from '../types/types';
+import { OrderDetailV2Response, OrderListV2Response } from '../types/orderV2Types';
+import { mapV2OrderDetail, mapV2OrderList } from '../utils/orderV2Mapper';
+import { describeHttpFailure, getHttpStatus, withLegacyRouteFallback } from './orderRouteFallback';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 
 const apiClient = axios.create({ baseURL: API_URL, timeout: 30000 });
 
+// A rota nova responde 422 quando o limite passa de 100.
+const MAX_ORDERS_PAGE_SIZE = 100;
+
 export const getOrders = async (
   page = 1,
-  limit = 200,
+  limit = 100,
   restaurantId: string,
 ): Promise<OrderHistory[]> => {
   try {
-    const response = await axios.get(`${API_URL}/orders/filter`, {
-      headers: { Authorization: `Bearer ${await getToken()}` },
-      params: {
-        restaurantId,
-        page,
-        limit,
-      },
-    });
+    const headers = { Authorization: `Bearer ${await getToken()}` };
 
-    return response.data.orders;
+    return await withLegacyRouteFallback(
+      async () => {
+        const response = await axios.get<OrderListV2Response>(`${API_URL}/v2/orders`, {
+          headers,
+          params: { restaurantId, page, limit: Math.min(limit, MAX_ORDERS_PAGE_SIZE) },
+        });
+        return mapV2OrderList(response.data.orders);
+      },
+      async () => {
+        const response = await axios.get(`${API_URL}/orders/filter`, {
+          headers,
+          params: {
+            restaurantId,
+            page,
+            limit,
+          },
+        });
+        return response.data.orders;
+      },
+    );
   } catch (error) {
-    console.error('Erro ao buscar pedidos:', error);
+    console.error('Erro ao buscar pedidos:', describeHttpFailure(error));
     throw error;
   }
 };
@@ -38,15 +56,25 @@ export const getOrder = async (orderId: string) => {
       throw new Error('Pedido selecionado não encontrado.');
     }
 
-    const response = await axios.get<{ status: number; data: OrderData }>(
-      `${API_URL}/orders/${orderId}`,
-      {
-        headers: { Authorization: `Bearer ${await getToken()}` },
+    const headers = { Authorization: `Bearer ${await getToken()}` };
+
+    return await withLegacyRouteFallback(
+      async () => {
+        const response = await axios.get<OrderDetailV2Response>(`${API_URL}/v2/orders/${orderId}`, {
+          headers,
+        });
+        return mapV2OrderDetail(response.data);
+      },
+      async () => {
+        const response = await axios.get<{ status: number; data: OrderData }>(
+          `${API_URL}/orders/${orderId}`,
+          { headers },
+        );
+        return response.data;
       },
     );
-    return response.data;
   } catch (error) {
-    console.error('Erro ao buscar pedido:', error);
+    console.error('Erro ao buscar pedido:', describeHttpFailure(error));
     throw error;
   }
 };
@@ -135,6 +163,158 @@ export const confirmOrder = async (
     console.error('Erro ao confirmar pedido:', error);
     throw error;
   }
+};
+
+// A v1 espera o serviço de pedidos por até 60 s. O app espera mais: se desistisse antes, o cliente
+// repetiria um pedido que a v1 ainda está criando.
+export const CREATE_ORDER_V2_TIMEOUT_MS = 70000;
+
+// Mesma mensagem que a v1 devolve quando o serviço de pedidos está indisponível.
+export const CREATE_ORDER_UNAVAILABLE_MESSAGE =
+  'Não foi possível finalizar o pedido agora. Tente novamente em instantes.';
+
+// Status em que a v1 devolve um texto em português próprio para o cliente.
+const CREATE_ORDER_V2_MESSAGE_STATUSES = [400, 401, 403, 404, 409, 422];
+
+export interface CreateOrderV2RequestBody {
+  supplier: Supplier;
+  restaurant: { id: string };
+  appVersion: string;
+  creditCardId?: string;
+  deliveryDate?: string | undefined | null;
+}
+
+const pickText = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.length > 0 ? value : undefined;
+
+// Erro só com o status e o texto do corpo: o erro cru do axios carrega o cabeçalho Authorization
+// e o corpo do pedido (config), e o `extractErrorMessage` lê `response.data.msg ?? message`.
+const buildMessageError = (error: unknown): AxiosError => {
+  const data = axios.isAxiosError(error) ? error.response?.data : undefined;
+  const record = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+  const status = getHttpStatus(error) as number;
+
+  return new AxiosError(
+    `Request failed with status code ${status}`,
+    AxiosError.ERR_BAD_REQUEST,
+    undefined,
+    undefined,
+    {
+      status,
+      statusText: '',
+      headers: {},
+      config: {} as InternalAxiosRequestConfig,
+      data: { msg: pickText(record.msg), message: pickText(record.message) },
+    },
+  );
+};
+
+// Chamada de criação de pedido à v1, comum às duas rotas. Nunca repete a chamada: o pedido tem
+// efeito financeiro e a v2 não tem chave de idempotência, então só o cliente pode tentar de novo.
+const postCreateOrder = async <TResponse>(
+  path: string,
+  requestBody: object,
+  logLabel: string,
+): Promise<TResponse> => {
+  const token = await getToken();
+
+  try {
+    const response = await axios.post<TResponse>(`${API_URL}${path}`, requestBody, {
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      timeout: CREATE_ORDER_V2_TIMEOUT_MS,
+    });
+    return response.data;
+  } catch (error) {
+    console.error(logLabel, describeHttpFailure(error));
+
+    const status = getHttpStatus(error);
+    if (status !== undefined && CREATE_ORDER_V2_MESSAGE_STATUSES.includes(status)) {
+      throw buildMessageError(error);
+    }
+    // Sem resposta (tempo limite, rede) ou 5xx: para o cliente é falha, nunca dúvida.
+    throw new Error(CREATE_ORDER_UNAVAILABLE_MESSAGE);
+  }
+};
+
+// Criação do pedido simples pela rota `POST /v2/orders` da v1.
+export const createOrderV2 = async (
+  body: CreateOrderV2RequestBody,
+): Promise<{ status: number; data: ConfirmOrderResponse }> => {
+  // Lista fechada, montada campo a campo: a v1 lê o resto do banco dela.
+  const requestBody: CreateOrderV2RequestBody = {
+    supplier: body.supplier,
+    restaurant: { id: body.restaurant.id },
+    appVersion: body.appVersion,
+    deliveryDate: body.deliveryDate,
+    ...(body.creditCardId ? { creditCardId: body.creditCardId } : {}),
+  };
+
+  return postCreateOrder<{ status: number; data: ConfirmOrderResponse }>(
+    '/v2/orders',
+    requestBody,
+    'Erro ao criar pedido pela rota nova:',
+  );
+};
+
+export interface CreateConectarPlusOrderV2RequestBody {
+  restaurant: { id: string };
+  suppliers: ConectarPlusSupplier[];
+  deliveryDate: string;
+  appVersion: string;
+  creditCardId?: string;
+}
+
+export interface ConectarPlusOrdersV2Response {
+  status: number;
+  data: ConfirmOrderResponse[];
+}
+
+// A lista precisa trazer um pedido por fornecedor, cada um com o id do pedido e o do fornecedor:
+// a tela associa um ao outro pelo `externalId`. Qualquer outra forma não prova que o grupo foi criado.
+const isConectarPlusOrdersResponse = (value: unknown): value is ConectarPlusOrdersV2Response => {
+  if (!value || typeof value !== 'object') return false;
+  const { status, data } = value as Record<string, unknown>;
+
+  return (
+    status === 200 &&
+    Array.isArray(data) &&
+    data.length > 0 &&
+    data.every(
+      (item) =>
+        !!item &&
+        typeof item === 'object' &&
+        pickText((item as Record<string, unknown>).orderId) !== undefined &&
+        pickText((item as Record<string, unknown>).externalId) !== undefined,
+    )
+  );
+};
+
+// Criação do grupo do Conéctar+ em uma chamada: ou todos os pedidos são criados, ou nenhum.
+export const createConectarPlusOrderV2 = async (
+  body: CreateConectarPlusOrderV2RequestBody,
+): Promise<ConectarPlusOrdersV2Response> => {
+  // Lista fechada, montada campo a campo. Os fornecedores seguem como a tela os tem: quem descarta
+  // o que não é contrato é a v1.
+  const requestBody: CreateConectarPlusOrderV2RequestBody = {
+    restaurant: { id: body.restaurant.id },
+    suppliers: body.suppliers,
+    deliveryDate: body.deliveryDate,
+    appVersion: body.appVersion,
+    ...(body.creditCardId ? { creditCardId: body.creditCardId } : {}),
+  };
+
+  const response = await postCreateOrder<unknown>(
+    '/v2/orders/conectar-plus',
+    requestBody,
+    'Erro ao criar pedidos do Conéctar+ pela rota nova:',
+  );
+
+  if (!isConectarPlusOrdersResponse(response)) {
+    console.error('Resposta inválida ao criar pedidos do Conéctar+.');
+    throw new Error(CREATE_ORDER_UNAVAILABLE_MESSAGE);
+  }
+
+  return { status: response.status, data: response.data };
 };
 
 export interface ConfirmPremiumOrderRequestBody {

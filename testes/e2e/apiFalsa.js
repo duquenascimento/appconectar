@@ -9,7 +9,7 @@ import http from 'node:http';
  *   npm run web:e2e   (EXPO_PUBLIC_API_URL=http://localhost:3333)
  */
 
-export const PORTA_API_FALSA = 3333;
+export const PORTA_API_FALSA = Number(process.env.E2E_PORTA_API_FALSA) || 3333;
 export const CNPJ_JA_CADASTRADO = '46423800000116';
 export const EMAIL_JA_CADASTRADO = 'ja.cadastrado@teste-e2e.com';
 
@@ -20,6 +20,28 @@ const PROMOTORES = {
   PROMOTOR2: { nome: 'Promotor Teste Dois' },
   LENTO1: { nome: 'Promotor Lento', atrasoMs: 4000 },
   FALHA1: { falha: true },
+};
+
+// Restaurante devolvido para as contas criadas por criarSessaoCliente().
+const RESTAURANTE_CLIENTE = {
+  id: 'restaurante-falso-1',
+  externalId: 'C757',
+  name: 'Restaurante Falso',
+  legalName: 'Restaurante Falso LTDA',
+  active: true,
+  premium: false,
+  comercialBlock: false,
+  financeBlock: false,
+  allowClosedSupplier: false,
+  allowMinimumOrder: false,
+  allowEmergencyOrder: false,
+  allowRetroactiveQuotation: false,
+  paymentWay: 'AV01',
+  user: [],
+  address: [],
+  favorite: [],
+  categories: [],
+  blockedBySuppliers: [],
 };
 
 const CABECALHOS_CORS = {
@@ -39,7 +61,7 @@ function criarToken(usuario) {
     name: usuario.name,
     email: usuario.email,
     position: usuario.position,
-    role: ['registering'],
+    role: usuario.role || ['registering'],
     restaurant: [],
     active: true,
     createdAt: usuario.createdAt,
@@ -93,6 +115,36 @@ export function criarApiFalsa() {
 
     const corpo = req.method === 'GET' ? {} : await lerCorpo(req);
     requisicoes.push({ metodo: req.method, caminho, consulta: url.search, corpo });
+
+    if (req.method === 'GET' && caminho === '/v2/orders') {
+      if (!usuarioDaRequisicao(req)) {
+        responder(res, 401, { status: 401, msg: 'Não autenticado' });
+        return;
+      }
+      responder(res, 200, {
+        orders: [
+          {
+            id: '46361_C757',
+            status_id: 7,
+            totalConectar: '150.00',
+            paymentWay: 'AV01',
+            deliveryDate: '2026-12-10T00:00:00.000Z',
+            orderDate: '2026-12-09',
+            orderHour: '10:00',
+            orderDocument: null,
+            supplier: { nomefornecedor: 'Fornecedor Falso' },
+          },
+        ],
+        total: 1,
+        totalPages: 1,
+      });
+      return;
+    }
+
+    if (req.method === 'GET' && caminho.startsWith('/v2/orders/')) {
+      responder(res, 404, { status: 404, msg: 'Pedido não encontrado' });
+      return;
+    }
 
     if (req.method === 'GET' && caminho === '/register/promoter-name') {
       const promotor = PROMOTORES[url.searchParams.get('code')];
@@ -187,7 +239,8 @@ export function criarApiFalsa() {
     }
 
     if (caminho === '/restaurant/list' && req.method === 'POST') {
-      responder(res, 200, { status: 200, data: [] });
+      const restaurantes = usuarioDaRequisicao(req)?.cliente ? [RESTAURANTE_CLIENTE] : [];
+      responder(res, 200, { status: 200, data: restaurantes });
       return;
     }
 
@@ -216,6 +269,20 @@ export function criarApiFalsa() {
         servidor.close(() => resolve());
         servidor.closeAllConnections();
       });
+    },
+    // Conta de cliente já logada: devolve o token para o teste gravar no navegador.
+    criarSessaoCliente() {
+      const usuario = {
+        id: `cliente-falso-${usuarios.size + 1}-${Date.now()}`,
+        name: 'Cliente Teste',
+        email: `cliente.${Date.now()}@teste-e2e.com`,
+        position: 'Dono',
+        createdAt: new Date().toISOString(),
+        cliente: true,
+      };
+      const token = criarToken({ ...usuario, role: ['client'] });
+      usuarios.set(token, usuario);
+      return token;
     },
     reiniciarRegistro() {
       requisicoes = [];

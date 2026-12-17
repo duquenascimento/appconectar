@@ -35,6 +35,7 @@ export default function OrderDetailsScreen() {
   const [errorModalVisible, setErrorModalVisible] = useState(false);
   const [errorTitle, setErrorTitle] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [notFoundDismissed, setNotFoundDismissed] = useState(false);
 
   useEffect(() => {
     const loadOrders = async (): Promise<OrderData | null> => {
@@ -117,7 +118,7 @@ export default function OrderDetailsScreen() {
     }
   };
 
-  if (loading || !cancelationRule) {
+  if (loading) {
     return (
       <View flex={1} justifyContent="center" alignItems="center">
         <ActivityIndicator size="large" color="#04BF7B" />
@@ -127,8 +128,18 @@ export default function OrderDetailsScreen() {
 
   if (!order) {
     return (
-      <View flex={1} justifyContent="center" alignItems="center">
-        <Text>Pedido não encontrado</Text>
+      <View flex={1} backgroundColor="#F0F2F6">
+        <CustomAlert
+          visible={!notFoundDismissed}
+          title="Pedido não encontrado"
+          message=""
+          onConfirm={() => {
+            setNotFoundDismissed(true);
+            router.dismissTo('/ordersScreen');
+          }}
+          color="#04BF7B"
+          buttonText="Ok"
+        />
       </View>
     );
   }
@@ -293,7 +304,7 @@ export default function OrderDetailsScreen() {
               subtitle={`Por ${supplierName}`}
             />
           </TouchableOpacity>
-          {cancelationRule.criteria !== 'EXPIRED' && order.status_id !== 6 && (
+          {cancelationRule && cancelationRule.criteria !== 'EXPIRED' && order.status_id !== 6 && (
             <TimerButton
               deadline={cancelationRule.remainingSeconds}
               onCancel={() => setModalCancelOrderVisibility(true)}

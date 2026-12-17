@@ -38,13 +38,11 @@ import { SupplierList } from '../src/components/quotations/SupplierList';
 import { SupplierOpeningHourBanner } from '../src/components/quotations/SupplierOpeningHourBanner';
 import { useDeliveryDate } from '../src/contexts/deliveryDate.context';
 import { useRestaurantContext } from '../src/contexts/restaurant.context';
-import {
-  confirmConectarPlusOrder,
-  ConfirmConectarPlusOrderRequestBody,
-} from '../src/services/orderService';
 import { scheduleNotification } from '../src/utils/agendamentoUtils';
+import { buildConectarPlusOrderBody } from '../src/utils/conectarPlusOrderBody';
 import { formatCurrency } from '../src/utils/formatCurrency';
 import { processOrderResponse } from '../src/utils/processOrderResponse';
+import { submitConectarPlusOrder } from '../src/utils/submitConectarPlusOrder';
 import { deleteMultiStorage, getToken } from '../src/utils/utils';
 
 export interface Product {
@@ -306,22 +304,22 @@ export default function QuotationDetailsScreen() {
           return;
         }
 
-        const body: ConfirmConectarPlusOrderRequestBody = {
+        const body = buildConectarPlusOrderBody({
           token,
-          suppliers: suppliers.map((s) => s.supplier),
+          suppliers,
           restaurant: restaurantData,
           deliveryDate,
           creditCardId: selectedCreditCard?.id,
           appVersion: process.env.EXPO_PUBLIC_VERSION,
           missingProducts: parsedMissingProducts,
-        };
+        });
 
-        const createdOrders = await confirmConectarPlusOrder(body);
+        const createdOrders = await submitConectarPlusOrder(body);
         if (createdOrders && createdOrders.status === HttpStatusCode.Ok) {
           deleteMultiStorage(['cartOrder', `cart_${restaurantData.externalId}`]);
-          const { deliveryDateFormated } = createdOrders.data.data[0];
+          const { deliveryDateFormated } = createdOrders.orders[0];
 
-          const ordersBySupplier = createdOrders.data.data.map(
+          const ordersBySupplier = createdOrders.orders.map(
             (item: { orderId: string; externalId: string }) => ({
               orderId: item.orderId,
               externalId: item.externalId,

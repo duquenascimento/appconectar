@@ -25,22 +25,41 @@ export interface OrderData {
   totalSupplier: string;
 }
 
-export type OrderHistory = Omit<OrderData, 'calcOrderAgain'> & { supplier?: SupplierApiDb};
+type OrderHistoryOptionalFields =
+  | 'addressId'
+  | 'detailing'
+  | 'finalDeliveryTime'
+  | 'initialDeliveryTime'
+  | 'referencePoint'
+  | 'restaurantId'
+  | 'supplierId'
+  | 'tax'
+  | 'totalSupplier';
+
+export type OrderHistory = Omit<
+  OrderData,
+  'calcOrderAgain' | 'orderDocument' | OrderHistoryOptionalFields
+> &
+  Partial<Pick<OrderData, OrderHistoryOptionalFields>> & {
+    orderDocument: string | null;
+    orderInvoices?: { filePath: string[] };
+    supplier?: Pick<SupplierApiDb, 'nomefornecedor'>;
+  };
 
 interface Supplier {
   discount: number;
   missingItens: number;
-  orderValue: number;
+  orderValue?: number;
   orderValueFinish: number;
-  orderWithTax: number;
+  orderWithTax?: number;
   orderWithoutTax: number;
   product: Product[];
   tax: number;
   externalId: string;
-  hour: string;
-  minimumOrder: number;
+  hour?: string;
+  minimumOrder?: number;
   name: string;
-  star: string;
+  star?: string;
 }
 
 interface Product {
